@@ -1,0 +1,6 @@
+pycrypto
+pycryptodome
+requests
+Django
+djangorestframework
+django-cors-headers
