@@ -4,3 +4,5 @@ requests
 Django
 djangorestframework
 django-cors-headers
+flask
+flask-cors

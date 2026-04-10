@@ -1,47 +1,38 @@
 import base64
 from Crypto.Cipher import AES
-from Crypto import Random
 import hashlib
 import os
 
 
-def pad(s):
-    block_size = 16
-    remainder = len(s) % block_size
-    padding_needed = block_size - remainder
-    return s + padding_needed * " "
-
-
-def unpad(s):
-    return s.rstrip()
-
-
 def encrypt(plain_text, passkey):
+    """Encrypt plaintext using AES-256-GCM (authenticated encryption)."""
     salt = os.urandom(AES.block_size)
     private_key = hashlib.scrypt(
         passkey.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32
     )
-    padded_text = pad(plain_text)
-    cipher_config = AES.new(private_key, AES.MODE_ECB)
+    cipher = AES.new(private_key, AES.MODE_GCM)
+    ciphertext, gcm_tag = cipher.encrypt_and_digest(plain_text.encode("UTF-8"))
 
     return {
-        "cipher_text": str(
-            base64.b64encode(cipher_config.encrypt(bytes(padded_text, "UTF-8"))),
-            encoding="utf-8",
-        ),
-        "salt": str(base64.b64encode(salt), encoding="utf-8"),
+        "cipher_text": base64.b64encode(ciphertext).decode("utf-8"),
+        "salt": base64.b64encode(salt).decode("utf-8"),
+        "nonce": base64.b64encode(cipher.nonce).decode("utf-8"),
+        "gcm_tag": base64.b64encode(gcm_tag).decode("utf-8"),
     }
 
 
 def decrypt(enc_dict, passkey):
+    """Decrypt ciphertext using AES-256-GCM with integrity verification."""
     salt = base64.b64decode(enc_dict["salt"])
     enc = base64.b64decode(enc_dict["cipher_text"])
+    nonce = base64.b64decode(enc_dict["nonce"])
+    gcm_tag = base64.b64decode(enc_dict["gcm_tag"])
+
     private_key = hashlib.scrypt(
         passkey.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32
     )
 
-    cipher = AES.new(private_key, AES.MODE_ECB)
-    decrypted = cipher.decrypt(enc)
-    original = unpad(decrypted)
+    cipher = AES.new(private_key, AES.MODE_GCM, nonce=nonce)
+    decrypted = cipher.decrypt_and_verify(enc, gcm_tag)
 
-    return original
+    return decrypted
